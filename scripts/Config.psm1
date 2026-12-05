@@ -32,6 +32,9 @@ function Get-AgySleepDefaults {
         keepAwakeProcesses      = @('ffmpeg', 'HandBrakeCLI', 'robocopy', '7z', 'rclone')
         antigravityStaleMinutes = 180.0
         logMaxLines             = 2000
+        remoteEnabled           = $false
+        remotePort              = 8765
+        remoteToken             = ''
     }
 }
 

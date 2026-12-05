@@ -1,10 +1,26 @@
 # AGENTS.md – agySleepPC
 
-Non-obvious technical and platform details for future maintenance:
+Architecture, module map, and non-obvious platform constraints for agents maintaining this repository:
 
-- **Hidden Task Scheduler launch:** Windows Scheduled Tasks running `powershell.exe` directly flash a brief console window for interactive users. `Install-Task.ps1` therefore invokes `wscript.exe` on `scripts\Run-Hidden.vbs`, which runs `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden`.
-- **`Stop` hook `ListConversations` exclusion:** While a `Stop` hook executes, the stopping conversation itself can still appear as `RUN_STATE_RUNNING` in `ConversationService/ListConversations`. `Update-AgyStateFromHook` excludes the stopping `ConversationId` when `fullyIdle` is `true`, keeping any other running conversations and falling back to the hook's own tracking map if the API call fails or env vars are absent.
-- **Locale-independent system metrics:** Never use `Get-Counter` localized paths (`\Processor(_Total)\...` breaks on non-English Windows). `SystemMetrics.psm1` queries `Win32_PerfFormattedData_*` CIM classes (`PercentProcessorTime`, `DiskBytesPersec`, `BytesTotalPersec`, `GPUEngine`) and Core Audio `IAudioMeterInformation::GetPeakValue`.
-- **State outside Dropbox:** Runtime files (`agySleepPC.log`, `agy-state.json`, `sleep-state.json`) are stored in `%LOCALAPPDATA%\agySleepPC\` rather than the repository directory to avoid Dropbox sync conflicts across machines.
-- **Wake grace tracking:** `Get-LastWakeTimeUtc` checks both `Microsoft-Windows-Power-Troubleshooter` Event ID `1` and `sleep-state.json` (`lastSleepAttemptUtc`) because wake-on-LAN or hardware wake events do not reset `GetLastInputInfo`.
-- **Planned Phase 2:** Once the core watcher proves reliable in practice, a lightweight Windows tray icon + CLI (`pause 1h/2h/4h`, `resume`, `status`) is planned on top of a `pause.json` state file.
+## Module & Script Map
+
+- `scripts/Config.psm1`: Loads `config.json` (fallback `config.example.json`), writes trimmed logs to `%LOCALAPPDATA%\agySleepPC\agySleepPC.log`, and provides `Invoke-WithStateLock` (`Local\agySleepPC_StateMutex`).
+- `scripts/NativeSensors.psm1`: P/Invoke + COM (`user32.dll!GetLastInputInfo`, `IAudioMeterInformation::GetPeakValue`, `powrprof.dll!SetSuspendState`).
+- `scripts/SystemMetrics.psm1`: Wake-grace lookup (`Power-Troubleshooter` Event ID 1 + `sleep-state.json`) and locale-independent `Win32_PerfFormattedData_*` CIM sampling.
+- `scripts/AgyStateStore.psm1` & `scripts/AgyState.psm1`: Atomic `agy-state.json` persistence, pure `Update-AgyStateFromHook`, and `Get-ActiveAgyConversations` (dead-PID + stale pruning).
+- `scripts/SleepDecision.psm1`: Pure `Test-ShouldSleep` evaluator (all thresholds + reason codes).
+- `scripts/Invoke-AgyHook.ps1`: Antigravity `PreInvocation`/`Stop` handler; always emits `{}` on stdout.
+- `scripts/Invoke-SleepCheck.ps1`: Scheduled watcher (fast-path skips 6s CIM sampling when pre-checks block).
+- `scripts/RemoteRouter.psm1` & `scripts/Start-RemoteServer.ps1`: Pure HTTP router + `TcpListener` server (`Local\agySleepPC_RemoteServerMutex`).
+- `scripts/Export-HttpShortcuts.ps1`, `Install-*.ps1`, `Uninstall-*.ps1`, `Run-*.vbs`: Setup, hidden `wscript.exe` wrappers, and Android JSON exporter.
+
+## Non-Obvious Constraints & Quirks
+
+- **PowerShell 5.1 StrictMode array unrolling:** Returning `@()` from a function or scriptblock unrolls to `$null` (and 1 element unrolls to a scalar string), which has no `.Count` under `Set-StrictMode -Version Latest`. Always wrap collections in `@(... | Where-Object { $_ })` before checking `.Count`.
+- **Hidden launch via `wscript.exe`:** Scheduled Tasks and Startup links running `powershell.exe` directly flash a console window in interactive sessions. `Run-Hidden.vbs` and `Run-RemoteHidden.vbs` launch PowerShell with window style `0`.
+- **`Stop` hook `ListConversations` nuances:** `ConversationService/ListConversations` typically takes ~3–4 s on Windows (`-TimeoutSec 6`, `hooks.json` `Stop` timeout `10`) and can still report the stopping conversation as `RUN_STATE_RUNNING`. `Update-AgyStateFromHook` excludes the stopping `ConversationId` when `fullyIdle` is `true`, falling back to the hook's own tracking map if the API fails.
+- **Locale-independent counters:** Never use `Get-Counter` localized paths (`\Processor(_Total)\...` fails on non-English Windows); use `Win32_PerfFormattedData_*` CIM classes.
+- **`TcpListener` instead of `HttpListener`:** `System.Net.HttpListener` on non-localhost IPs requires elevated `netsh http add urlacl`. `TcpListener` binds `[IPAddress]::Any` as a standard user; only the Windows Firewall inbound rule (Private profile) needs elevation.
+- **HTTP response before suspend:** `Start-RemoteServer.ps1` flushes/closes the client TCP socket and waits `400 ms` before calling `Invoke-SystemStandby` so Android receives the response toast before S3 sleep cuts the network.
+- **Secrets & state separation:** `config.json` and `http-shortcuts-import.json` contain `remoteToken` and are gitignored. Runtime logs/state stay in `%LOCALAPPDATA%\agySleepPC\` outside Dropbox to prevent multi-PC sync conflicts. Never log tokens.
+- **Planned Phase 2:** Optional Windows tray icon + CLI (`pause 1h/2h/4h`, `resume`, `status`) backed by a `pause.json` file.

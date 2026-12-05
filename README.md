@@ -1,68 +1,52 @@
 # agySleepPC
 
-Windows auto-standby watcher that puts the PC into S3 standby when the user is idle, Antigravity has no active conversations or background tasks, and system load is low.
+Windows auto-standby watcher and LAN remote-sleep listener. Automatically puts the PC into S3 standby when the user is idle, Antigravity is idle, and system load is low — and lets you trigger standby from Android (e.g. *HTTP Shortcuts*) with one tap.
 
 ## Features
 
-- **User idle detection** via `user32.dll!GetLastInputInfo`
-- **Antigravity activity tracking** via a zero-token plugin hook (`PreInvocation` / `Stop` + `ListConversations` sync with automatic fallback and dead-PID pruning)
-- **System activity checks** (no admin rights required, locale-independent):
-  - CPU, physical disk I/O, network I/O, and GPU engine utilization
-  - Core Audio master render peak (protects media playback)
-  - Configurable keep-awake process list (`ffmpeg`, `robocopy`, `7z`, `rclone`, etc.)
-  - Post-wake grace period (`Microsoft-Windows-Power-Troubleshooter` + local timestamp)
-- **Safe defaults:** ships with `"dryRun": true` so you can verify logs before enabling real standby.
+- **Auto-Standby Watcher:** Checks user input idle time (`GetLastInputInfo`), wake-grace cooldown (`Power-Troubleshooter`), Antigravity activity, and system load every `checkIntervalMinutes`.
+- **Antigravity Plugin (`hooks.json`):** Tracks active conversations (`PreInvocation` / `Stop`, synced with `ListConversations` + local fallback and dead-PID pruning) using zero LLM tokens.
+- **System Activity Guards (no admin rights):** Averages CPU, disk I/O, network I/O, GPU utilization, Core Audio master render peak, and a `keepAwakeProcesses` blocklist.
+- **Remote Standby HTTP Server:** Optional lightweight LAN endpoint for instant or Antigravity-safe standby from mobile devices, with a ready-to-import *HTTP Shortcuts* JSON generator.
 
-## Requirements
+## Quick Setup
 
-- Windows 10 or Windows 11 with PowerShell 5.1+
-- Optional: Antigravity (for the conversation activity plugin)
-
-## Installation
-
-1. Copy `config.example.json` to `config.json` and adjust thresholds (keep `"dryRun": true` while testing).
-2. Register the hidden Windows Scheduled Task:
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-Task.ps1
-```
-
-3. *(Optional)* Register this directory in Antigravity `plugins.json` so `hooks.json` tracks active conversations.
+1. Copy `config.example.json` to `config.json` (gitignored) and customize thresholds. Set `"dryRun": false` once satisfied with log output.
+2. Install the hidden Scheduled Task for auto-standby:
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-Task.ps1
+   ```
+3. *(Optional)* Register this folder in Antigravity `plugins.json` so `hooks.json` tracks running conversations.
+4. *(Optional)* For Android 1-tap standby: set `"remoteEnabled": true` and a random `"remoteToken"` in `config.json`, then run in an **Administrator** PowerShell:
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-RemoteServer.ps1 -StartNow
+   ```
+   This creates the autostart shortcut, opens TCP `remotePort` for **Private** networks, generates `http-shortcuts-import.json` (gitignored), and starts the listener. Import `http-shortcuts-import.json` in *HTTP Shortcuts* (Settings → Import/Export → Import from File).
 
 ## Configuration (`config.json`)
 
-- `enabled`: Set to `false` to pause/disable auto-standby anytime.
-- `dryRun`: Set to `false` once verified in logs to allow real S3 standby.
-- `idleMinutes`: Minimum user inactivity in minutes (default: `15`).
-- `wakeGraceMinutes`: Cooldown after waking from standby (default: `15`).
-- `checkIntervalMinutes`: Scheduled Task interval (default: `2`).
-- `maxCpuPercent`, `maxDiskMBPerSec`, `maxNetworkKBPerSec`, `maxGpuPercent`, `maxAudioPeak`: Load thresholds averaged over `sampleCount` samples.
-- `keepAwakeProcesses`: Process names (without `.exe`) that prevent standby.
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | Set `false` to pause automatic standby anytime |
+| `dryRun` | `true` | Log decisions without sleeping; set `false` for real S3 standby |
+| `idleMinutes` | `15` | Required minutes without mouse/keyboard input |
+| `wakeGraceMinutes` | `15` | Cooldown after waking from standby |
+| `checkIntervalMinutes` | `2` | Scheduled Task interval |
+| `maxCpuPercent` / `maxGpuPercent` | `15` / `25` | Max average CPU / GPU % |
+| `maxDiskMBPerSec` / `maxNetworkKBPerSec` | `5` / `500` | Max average disk MB/s / network KB/s |
+| `maxAudioPeak` | `0.01` | Core Audio render peak threshold (protects playback) |
+| `keepAwakeProcesses` | `ffmpeg`, ... | Process names (no `.exe`) that block auto-standby |
+| `remoteEnabled` / `remotePort` / `remoteToken` | `false` / `8765` / `""` | Local HTTP server settings (`token` via `?token=` or `X-Auth-Token`) |
 
-## Logs & State
+## Remote HTTP Endpoints
 
-Runtime logs and state live locally in `%LOCALAPPDATA%\agySleepPC\`:
+- `GET /status?token=...` — returns `{ ok, activeAgyCount, idleMinutes, autoDryRun }`.
+- `POST /sleep?token=...` — puts PC into S3 standby immediately (supports `&dryRun=1`).
+- `POST /sleep?safe=1&token=...` — enters standby only if Antigravity has no active conversations (returns `409 Conflict` otherwise).
 
-- `agySleepPC.log` — decision log (`sleep=True/False`, `reason`, sensor values)
-- `agy-state.json` — active Antigravity conversations tracked by the hook
-- `sleep-state.json` — timestamp of the last triggered standby
+## Logs, Tests & Uninstall
 
-## Verification & Tests
-
-Run unit tests:
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
-```
-
-Run a one-off sensor check immediately (forces sampling even while you are active):
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Invoke-SleepCheck.ps1 -ForceSample
-```
-
-## Uninstall
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Uninstall-Task.ps1
-```
+- **Runtime files (`%LOCALAPPDATA%\agySleepPC\`):** `agySleepPC.log`, `agy-state.json`, `sleep-state.json`.
+- **Run tests:** `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1`
+- **Live sensor check:** `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Invoke-SleepCheck.ps1 -ForceSample`
+- **Uninstall:** run `.\scripts\Uninstall-Task.ps1` and `.\scripts\Uninstall-RemoteServer.ps1`.

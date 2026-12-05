@@ -19,5 +19,8 @@
     "rclone"
   ],
   "antigravityStaleMinutes": 180,
-  "logMaxLines": 2000
+  "logMaxLines": 2000,
+  "remoteEnabled": false,
+  "remotePort": 8765,
+  "remoteToken": "CHANGE-ME-TO-A-RANDOM-SECRET"
 }

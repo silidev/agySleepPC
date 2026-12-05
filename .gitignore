@@ -1,3 +1,4 @@
 config.json
+http-shortcuts-import.json
 *.log
 .state/
