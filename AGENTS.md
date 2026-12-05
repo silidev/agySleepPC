@@ -23,4 +23,5 @@ Architecture, module map, and non-obvious platform constraints for agents mainta
 - **`TcpListener` instead of `HttpListener`:** `System.Net.HttpListener` on non-localhost IPs requires elevated `netsh http add urlacl`. `TcpListener` binds `[IPAddress]::Any` as a standard user; only the Windows Firewall inbound rule (Private profile) needs elevation.
 - **HTTP response before suspend:** `Start-RemoteServer.ps1` flushes/closes the client TCP socket and waits `400 ms` before calling `Invoke-SystemStandby` so Android receives the response toast before S3 sleep cuts the network.
 - **Secrets & state separation:** `config.json` and `http-shortcuts-import.json` contain `remoteToken` and are gitignored. Runtime logs/state stay in `%LOCALAPPDATA%\agySleepPC\` outside Dropbox to prevent multi-PC sync conflicts. Never log tokens.
+- **HTTP Shortcuts schema version:** `Export-HttpShortcuts.ps1` must emit `version: 90` / `compatibilityVersion: 90` with UUID IDs (older versions such as `2` trigger legacy migrators expecting integer IDs).
 - **Planned Phase 2:** Optional Windows tray icon + CLI (`pause 1h/2h/4h`, `resume`, `status`) backed by a `pause.json` file.

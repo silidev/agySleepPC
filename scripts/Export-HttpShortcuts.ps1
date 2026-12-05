@@ -31,6 +31,7 @@ function New-HttpShortcutItem {
     )
     return [ordered]@{
         id               = [guid]::NewGuid().ToString()
+        executionType    = 'http'
         name             = $Name
         description      = $Description
         method           = 'POST'
@@ -39,7 +40,6 @@ function New-HttpShortcutItem {
         bodyContent      = ''
         headers          = @()
         responseHandling = [ordered]@{
-            id            = [guid]::NewGuid().ToString()
             uiType        = 'toast'
             successOutput = 'response'
             failureOutput = 'detailed'
@@ -72,13 +72,15 @@ $shortcuts = @(
 )
 
 $exportObj = [ordered]@{
-    version              = 2
-    compatibilityVersion = 2
+    version              = 90
+    compatibilityVersion = 90
+    variables            = @()
     categories           = @(
         [ordered]@{
-            id        = [guid]::NewGuid().ToString()
-            name      = 'agySleepPC'
-            shortcuts = $shortcuts
+            id         = [guid]::NewGuid().ToString()
+            name       = 'agySleepPC'
+            layoutType = 'linear_list'
+            shortcuts  = $shortcuts
         }
     )
 }
