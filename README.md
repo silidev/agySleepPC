@@ -7,6 +7,7 @@ Windows auto-standby watcher and LAN remote-sleep listener. Automatically puts t
 - **Auto-Standby Watcher:** Checks user input idle time (`GetLastInputInfo`), wake-grace cooldown (`Power-Troubleshooter`), Antigravity activity, and system load every `checkIntervalMinutes`.
 - **Antigravity Plugin (`hooks.json`):** Tracks active conversations (`PreInvocation` / `Stop`, synced with `ListConversations` + local fallback and dead-PID pruning) using zero LLM tokens.
 - **System Activity Guards (no admin rights):** Averages CPU, disk I/O, network I/O, GPU utilization, Core Audio master render peak, and a `keepAwakeProcesses` blocklist.
+- **Tray Icon & CLI Pause Controls:** System tray icon (green = active, orange = paused/dry-run, red = disabled) with right-click pause presets (`1h`, `2h`, `4h`, `tomorrow`, `indefinite`), plus a CLI script.
 - **Remote Standby HTTP Server:** Optional lightweight LAN endpoint for instant or Antigravity-safe standby from mobile devices, with a ready-to-import *HTTP Shortcuts* JSON generator.
 
 ## Quick Setup
@@ -16,8 +17,12 @@ Windows auto-standby watcher and LAN remote-sleep listener. Automatically puts t
    ```powershell
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-Task.ps1
    ```
-3. *(Optional)* Register this folder in Antigravity `plugins.json` so `hooks.json` tracks running conversations.
-4. *(Optional)* For Android 1-tap standby: set `"remoteEnabled": true` and a random `"remoteToken"` in `config.json`, then run in an **Administrator** PowerShell:
+3. *(Optional)* Install and start the Windows System Tray icon:
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-Tray.ps1 -StartNow
+   ```
+4. *(Optional)* Register this folder in Antigravity `plugins.json` so `hooks.json` tracks running conversations.
+5. *(Optional)* For Android 1-tap standby: set `"remoteEnabled": true` and a random `"remoteToken"` in `config.json`, then run in an **Administrator** PowerShell:
    ```powershell
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-RemoteServer.ps1 -StartNow
    ```
@@ -46,7 +51,8 @@ Windows auto-standby watcher and LAN remote-sleep listener. Automatically puts t
 
 ## Logs, Tests & Uninstall
 
-- **Runtime files (`%LOCALAPPDATA%\agySleepPC\`):** `agySleepPC.log`, `agy-state.json`, `sleep-state.json`.
+- **Pause via CLI:** `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Set-AutoSleepPause.ps1 -Action pause -Duration 2h` (`resume` / `status`; durations: `30m`, `1h`, `2h`, `4h`, `tomorrow`, `indefinite`).
+- **Runtime files (`%LOCALAPPDATA%\agySleepPC\`):** `agySleepPC.log`, `agy-state.json`, `sleep-state.json`, `pause.json`.
 - **Run tests:** `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1`
 - **Live sensor check:** `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Invoke-SleepCheck.ps1 -ForceSample`
-- **Uninstall:** run `.\scripts\Uninstall-Task.ps1` and `.\scripts\Uninstall-RemoteServer.ps1`.
+- **Uninstall:** run `.\scripts\Uninstall-Task.ps1`, `.\scripts\Uninstall-Tray.ps1`, and `.\scripts\Uninstall-RemoteServer.ps1`.

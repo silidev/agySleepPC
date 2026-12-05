@@ -10,6 +10,7 @@ Import-Module (Join-Path $PSScriptRoot 'Config.psm1')
 Import-Module (Join-Path $PSScriptRoot 'NativeSensors.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SystemMetrics.psm1')
 Import-Module (Join-Path $PSScriptRoot 'AgyState.psm1')
+Import-Module (Join-Path $PSScriptRoot 'PauseState.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SleepDecision.psm1')
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -17,9 +18,15 @@ $config = Get-AgySleepConfig -RepoRoot $repoRoot
 $stateDir = Get-AgySleepStateDir
 
 try {
-    if (-not [bool]$config.enabled -and -not $ForceSample) {
-        $disabledDecision = Test-ShouldSleep -Config $config -IdleMinutes 0 -ActiveAgyIds @()
-        Write-AgySleepLog -Message "[CHECK] sleep=False reason=$($disabledDecision.Reason) ($($disabledDecision.Details))" -StateDir $stateDir -MaxLines $config.logMaxLines
+    $pauseRaw = Read-PauseState -StateDir $stateDir
+    $pauseStatus = Get-PauseStatus -State $pauseRaw
+    if ($pauseStatus.Expired) {
+        Clear-PauseState -StateDir $stateDir
+    }
+
+    if ((-not [bool]$config.enabled -or [bool]$pauseStatus.IsPaused) -and -not $ForceSample) {
+        $skipDecision = Test-ShouldSleep -Config $config -IdleMinutes 0 -ActiveAgyIds @() -PauseStatus $pauseStatus
+        Write-AgySleepLog -Message "[CHECK] sleep=False reason=$($skipDecision.Reason) ($($skipDecision.Details))" -StateDir $stateDir -MaxLines $config.logMaxLines
         exit 0
     }
 
@@ -33,18 +40,19 @@ try {
     } | Where-Object { $_ })
 
     $preBlocked = (-not [bool]$config.enabled) -or
+        [bool]$pauseStatus.IsPaused -or
         ($null -ne $minSinceWake -and $minSinceWake -lt [double]$config.wakeGraceMinutes) -or
         ($idleMin -lt [double]$config.idleMinutes) -or
         ($activeAgy.Count -gt 0)
 
     if ($preBlocked -and -not $ForceSample) {
-        $decision = Test-ShouldSleep -Config $config -IdleMinutes $idleMin -MinutesSinceWake $minSinceWake -ActiveAgyIds $activeAgy
+        $decision = Test-ShouldSleep -Config $config -IdleMinutes $idleMin -MinutesSinceWake $minSinceWake -ActiveAgyIds $activeAgy -PauseStatus $pauseStatus
         Write-AgySleepLog -Message "[CHECK] sleep=False reason=$($decision.Reason) ($($decision.Details))" -StateDir $stateDir -MaxLines $config.logMaxLines
         exit 0
     }
 
     $metrics = Get-SystemMetricsSnapshot -Config $config
-    $decision = Test-ShouldSleep -Config $config -IdleMinutes $idleMin -MinutesSinceWake $minSinceWake -ActiveAgyIds $activeAgy -Metrics $metrics
+    $decision = Test-ShouldSleep -Config $config -IdleMinutes $idleMin -MinutesSinceWake $minSinceWake -ActiveAgyIds $activeAgy -Metrics $metrics -PauseStatus $pauseStatus
 
     $wakeText = if ($null -ne $minSinceWake) { "$([math]::Round($minSinceWake, 1))m" } else { 'n/a' }
     $blockingProcs = @($metrics.BlockingProcesses | Where-Object { $_ })

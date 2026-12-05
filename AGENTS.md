@@ -12,6 +12,7 @@ Architecture, module map, and non-obvious platform constraints for agents mainta
 - `scripts/Invoke-AgyHook.ps1`: Antigravity `PreInvocation`/`Stop` handler; always emits `{}` on stdout.
 - `scripts/Invoke-SleepCheck.ps1`: Scheduled watcher (fast-path skips 6s CIM sampling when pre-checks block).
 - `scripts/RemoteRouter.psm1` & `scripts/Start-RemoteServer.ps1`: Pure HTTP router + `TcpListener` server (`Local\agySleepPC_RemoteServerMutex`).
+- `scripts/PauseState.psm1`, `scripts/Set-AutoSleepPause.ps1` & `scripts/Start-TrayIcon.ps1`: Timed/indefinite `pause.json` state, CLI control, and WinForms `NotifyIcon` (`Local\agySleepPC_TrayMutex`).
 - `scripts/Export-HttpShortcuts.ps1`, `Install-*.ps1`, `Uninstall-*.ps1`, `Run-*.vbs`: Setup, hidden `wscript.exe` wrappers, and Android JSON exporter.
 
 ## Non-Obvious Constraints & Quirks
@@ -22,6 +23,6 @@ Architecture, module map, and non-obvious platform constraints for agents mainta
 - **Locale-independent counters:** Never use `Get-Counter` localized paths (`\Processor(_Total)\...` fails on non-English Windows); use `Win32_PerfFormattedData_*` CIM classes.
 - **`TcpListener` instead of `HttpListener`:** `System.Net.HttpListener` on non-localhost IPs requires elevated `netsh http add urlacl`. `TcpListener` binds `[IPAddress]::Any` as a standard user; only the Windows Firewall inbound rule (Private profile) needs elevation.
 - **HTTP response before suspend:** `Start-RemoteServer.ps1` flushes/closes the client TCP socket and waits `400 ms` before calling `Invoke-SystemStandby` so Android receives the response toast before S3 sleep cuts the network.
-- **Secrets & state separation:** `config.json` and `http-shortcuts-import.json` contain `remoteToken` and are gitignored. Runtime logs/state stay in `%LOCALAPPDATA%\agySleepPC\` outside Dropbox to prevent multi-PC sync conflicts. Never log tokens.
+- **Secrets & state separation:** `config.json` and `http-shortcuts-import.json` contain `remoteToken` and are gitignored. Runtime logs/state (`agySleepPC.log`, `agy-state.json`, `sleep-state.json`, `pause.json`) stay in `%LOCALAPPDATA%\agySleepPC\` outside Dropbox to prevent multi-PC sync conflicts. Never log tokens.
 - **HTTP Shortcuts schema version:** `Export-HttpShortcuts.ps1` must emit `version: 90` / `compatibilityVersion: 90` with UUID IDs (older versions such as `2` trigger legacy migrators expecting integer IDs).
-- **Planned Phase 2:** Optional Windows tray icon + CLI (`pause 1h/2h/4h`, `resume`, `status`) backed by a `pause.json` file.
+- **WinForms `NotifyIcon.Text` limit:** Windows `NotifyIcon.Text` throws if >= 64 characters; `Start-TrayIcon.ps1` clamps tooltip strings to 63 chars and cleans up GDI icon handles via `DestroyIcon`.

@@ -10,12 +10,16 @@ function Test-ShouldSleep {
         [Parameter(Mandatory)][double]$IdleMinutes,
         [Nullable[double]]$MinutesSinceWake = $null,
         [string[]]$ActiveAgyIds = @(),
-        [PSCustomObject]$Metrics = $null
+        [PSCustomObject]$Metrics = $null,
+        [PSCustomObject]$PauseStatus = $null
     )
     $agyList = @($ActiveAgyIds | Where-Object { $_ })
 
     if (-not [bool]$Config.enabled) {
         return [PSCustomObject]@{ ShouldSleep = $false; Reason = 'disabled'; Details = 'enabled=false in config' }
+    }
+    if ($null -ne $PauseStatus -and [bool]$PauseStatus.IsPaused) {
+        return [PSCustomObject]@{ ShouldSleep = $false; Reason = 'paused'; Details = $PauseStatus.Label }
     }
     if ($null -ne $MinutesSinceWake -and $MinutesSinceWake -lt [double]$Config.wakeGraceMinutes) {
         return [PSCustomObject]@{
