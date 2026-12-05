@@ -1,0 +1,6 @@
+{
+  "name": "agy-sleep-pc",
+  "displayName": "agySleepPC",
+  "description": "Tracks Antigravity conversation activity for the agySleepPC Windows auto-standby watcher.",
+  "version": "0.1.0"
+}

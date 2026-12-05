@@ -1,0 +1,51 @@
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$script:TestFile = $MyInvocation.MyCommand.Path
+$script:RepoRoot = Split-Path -Parent (Split-Path -Parent $script:TestFile)
+Import-Module (Join-Path $script:RepoRoot 'tests\TestHelpers.psm1')
+Import-Module (Join-Path $script:RepoRoot 'scripts\SleepDecision.psm1')
+
+function New-BaseConfig {
+    return [PSCustomObject]@{
+        enabled = $true; idleMinutes = 15.0; wakeGraceMinutes = 15.0
+        maxCpuPercent = 15.0; maxDiskMBPerSec = 5.0; maxNetworkKBPerSec = 500.0
+        maxGpuPercent = 25.0; maxAudioPeak = 0.01
+    }
+}
+
+function New-IdleMetrics {
+    return [PSCustomObject]@{
+        CpuPercent = 2.0; DiskMBPerSec = 0.2; NetworkKBPerSec = 10.0
+        GpuPercent = 3.0; AudioPeak = 0.0; BlockingProcesses = @()
+    }
+}
+
+function Test-SleepDecisionCases {
+    $cases = @(
+        @{ Name = 'Disabled'; ModifyCfg = { param($c) $c.enabled = $false }; Idle = 30; Wake = 60; Agy = @(); ModifyM = {}; ExpectedSleep = $false; ExpectedReason = 'disabled' }
+        @{ Name = 'WakeGrace'; ModifyCfg = {}; Idle = 30; Wake = 5; Agy = @(); ModifyM = {}; ExpectedSleep = $false; ExpectedReason = 'wake-grace' }
+        @{ Name = 'UserActive'; ModifyCfg = {}; Idle = 14.9; Wake = 60; Agy = @(); ModifyM = {}; ExpectedSleep = $false; ExpectedReason = 'user-active' }
+        @{ Name = 'AgyActive'; ModifyCfg = {}; Idle = 20; Wake = 60; Agy = @('c1'); ModifyM = {}; ExpectedSleep = $false; ExpectedReason = 'antigravity-active' }
+        @{ Name = 'ProcessBlocked'; ModifyCfg = {}; Idle = 20; Wake = 60; Agy = @(); ModifyM = { param($m) $m.BlockingProcesses = @('ffmpeg') }; ExpectedSleep = $false; ExpectedReason = 'process-blocked' }
+        @{ Name = 'AudioActive'; ModifyCfg = {}; Idle = 20; Wake = 60; Agy = @(); ModifyM = { param($m) $m.AudioPeak = 0.05 }; ExpectedSleep = $false; ExpectedReason = 'audio-active' }
+        @{ Name = 'CpuBusy'; ModifyCfg = {}; Idle = 20; Wake = 60; Agy = @(); ModifyM = { param($m) $m.CpuPercent = 25.0 }; ExpectedSleep = $false; ExpectedReason = 'cpu-busy' }
+        @{ Name = 'DiskBusy'; ModifyCfg = {}; Idle = 20; Wake = 60; Agy = @(); ModifyM = { param($m) $m.DiskMBPerSec = 12.0 }; ExpectedSleep = $false; ExpectedReason = 'disk-busy' }
+        @{ Name = 'NetworkBusy'; ModifyCfg = {}; Idle = 20; Wake = 60; Agy = @(); ModifyM = { param($m) $m.NetworkKBPerSec = 900.0 }; ExpectedSleep = $false; ExpectedReason = 'network-busy' }
+        @{ Name = 'GpuBusy'; ModifyCfg = {}; Idle = 20; Wake = 60; Agy = @(); ModifyM = { param($m) $m.GpuPercent = 40.0 }; ExpectedSleep = $false; ExpectedReason = 'gpu-busy' }
+        @{ Name = 'AllIdle'; ModifyCfg = {}; Idle = 20; Wake = $null; Agy = @(); ModifyM = {}; ExpectedSleep = $true; ExpectedReason = 'all-idle' }
+    )
+
+    foreach ($tc in $cases) {
+        $cfg = New-BaseConfig
+        & $tc.ModifyCfg $cfg
+        $m = New-IdleMetrics
+        & $tc.ModifyM $m
+        $res = Test-ShouldSleep -Config $cfg -IdleMinutes $tc.Idle -MinutesSinceWake $tc.Wake -ActiveAgyIds $tc.Agy -Metrics $m
+        Assert-Equals -Expected $tc.ExpectedSleep -Actual $res.ShouldSleep -TestName "Test-$($tc.Name):ShouldSleep" -TestFile $script:TestFile
+        Assert-Equals -Expected $tc.ExpectedReason -Actual $res.Reason -TestName "Test-$($tc.Name):Reason" -TestFile $script:TestFile
+    }
+    Write-Output "SleepDecision.Tests.ps1: all $($cases.Count) tests passed."
+}
+
+Test-SleepDecisionCases

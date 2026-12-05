@@ -1,0 +1,18 @@
+{
+  "agy-sleep-tracker": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\\Invoke-AgyHook.ps1",
+        "timeout": 5
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\\Invoke-AgyHook.ps1",
+        "timeout": 10
+      }
+    ]
+  }
+}

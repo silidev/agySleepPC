@@ -1,0 +1,23 @@
+{
+  "enabled": true,
+  "dryRun": true,
+  "idleMinutes": 15,
+  "wakeGraceMinutes": 15,
+  "checkIntervalMinutes": 2,
+  "sampleCount": 3,
+  "sampleIntervalSeconds": 2,
+  "maxCpuPercent": 15,
+  "maxDiskMBPerSec": 5,
+  "maxNetworkKBPerSec": 500,
+  "maxGpuPercent": 25,
+  "maxAudioPeak": 0.01,
+  "keepAwakeProcesses": [
+    "ffmpeg",
+    "HandBrakeCLI",
+    "robocopy",
+    "7z",
+    "rclone"
+  ],
+  "antigravityStaleMinutes": 180,
+  "logMaxLines": 2000
+}
