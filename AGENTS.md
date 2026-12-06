@@ -14,6 +14,7 @@ Architecture, module map, and non-obvious platform constraints for agents mainta
 - `scripts/RemoteRouter.psm1` & `scripts/Start-RemoteServer.ps1`: Pure HTTP router + `TcpListener` server (`Local\agySleepPC_RemoteServerMutex`).
 - `scripts/PauseState.psm1`, `scripts/Set-AutoSleepPause.ps1` & `scripts/Start-TrayIcon.ps1`: Timed/indefinite `pause.json` state, CLI control, and WinForms `NotifyIcon` (`Local\agySleepPC_TrayMutex`).
 - `scripts/Export-HttpShortcuts.ps1`, `Install-*.ps1`, `Uninstall-*.ps1`, `Run-*.vbs`: Setup, hidden `wscript.exe` wrappers, and Android JSON exporter.
+- `rules/AGENTS.md`: Auto-loaded plugin rule directing agents to `agySleepPC` (`config.json` / `Set-AutoSleepPause.ps1`) for standby settings or pausing.
 
 ## Non-Obvious Constraints & Quirks
 
