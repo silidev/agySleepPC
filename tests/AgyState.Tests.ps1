@@ -9,30 +9,34 @@ Import-Module (Join-Path $script:RepoRoot 'scripts\AgyState.psm1')
 $script:Now = [datetime]::Parse('2026-12-05T19:00:00Z').ToUniversalTime()
 $script:Alive = { param($p) $true }
 
+function Invoke-TestHook($st, $ev, $id, [bool]$idle = $true, $api = $null, $now = $script:Now, [int]$p = 100) {
+    return Update-AgyStateFromHook -State $st -EventName $ev -ConversationId $id -FullyIdle $idle -TrackedPid $p -NowUtc $now -RunningFromApi $api
+}
+
 function Test-PreInvocationAddsConversation {
-    $s1 = Update-AgyStateFromHook -State (New-EmptyAgyState) -EventName 'PreInvocation' -ConversationId 'c1' -TrackedPid 100 -NowUtc $script:Now
+    $s1 = Invoke-TestHook (New-EmptyAgyState) 'PreInvocation' 'c1'
     $ids = @(Get-ActiveAgyConversations -State $s1 -NowUtc $script:Now -ProcessExistsCheck $script:Alive)
     Assert-Equals 1 $ids.Count 'Test-PreInvocationAddsConversation:Count' $script:TestFile
     Assert-Equals 'c1' $ids[0] 'Test-PreInvocationAddsConversation:Id' $script:TestFile
 }
 
 function Test-StopKeepsBackgroundActive {
-    $s0 = Update-AgyStateFromHook -State (New-EmptyAgyState) -EventName 'PreInvocation' -ConversationId 'c1' -TrackedPid 100 -NowUtc $script:Now
-    $s1 = Update-AgyStateFromHook -State $s0 -EventName 'Stop' -ConversationId 'c1' -FullyIdle $false -TrackedPid 100 -NowUtc $script:Now -RunningFromApi $null
+    $s0 = Invoke-TestHook (New-EmptyAgyState) 'PreInvocation' 'c1'
+    $s1 = Invoke-TestHook $s0 'Stop' 'c1' $false
     $ids = @(Get-ActiveAgyConversations -State $s1 -NowUtc $script:Now -ProcessExistsCheck $script:Alive)
     Assert-Equals 1 $ids.Count 'Test-StopKeepsBackgroundActive:Count' $script:TestFile
 }
 
 function Test-StopClearsWhenFullyIdle {
-    $s0 = Update-AgyStateFromHook -State (New-EmptyAgyState) -EventName 'PreInvocation' -ConversationId 'c1' -TrackedPid 100 -NowUtc $script:Now
-    $s1 = Update-AgyStateFromHook -State $s0 -EventName 'Stop' -ConversationId 'c1' -FullyIdle $true -TrackedPid 100 -NowUtc $script:Now -RunningFromApi $null
+    $s0 = Invoke-TestHook (New-EmptyAgyState) 'PreInvocation' 'c1'
+    $s1 = Invoke-TestHook $s0 'Stop' 'c1' $true
     $ids = @(Get-ActiveAgyConversations -State $s1 -NowUtc $script:Now -ProcessExistsCheck $script:Alive)
     Assert-Equals 0 $ids.Count 'Test-StopClearsWhenFullyIdle:Count' $script:TestFile
 }
 
 function Test-StopSyncsWithApiExcludingSelf {
-    $s0 = Update-AgyStateFromHook -State (New-EmptyAgyState) -EventName 'PreInvocation' -ConversationId 'c1' -TrackedPid 100 -NowUtc $script:Now
-    $s1 = Update-AgyStateFromHook -State $s0 -EventName 'Stop' -ConversationId 'c1' -FullyIdle $true -TrackedPid 100 -NowUtc $script:Now -RunningFromApi @('c1', 'c2')
+    $s0 = Invoke-TestHook (New-EmptyAgyState) 'PreInvocation' 'c1'
+    $s1 = Invoke-TestHook $s0 'Stop' 'c1' $true @('c1', 'c2')
     $ids = @(Get-ActiveAgyConversations -State $s1 -NowUtc $script:Now -ProcessExistsCheck $script:Alive)
     Assert-Equals 1 $ids.Count 'Test-StopSyncsWithApiExcludingSelf:Count' $script:TestFile
     Assert-Equals 'c2' $ids[0] 'Test-StopSyncsWithApiExcludingSelf:Id' $script:TestFile
@@ -40,9 +44,9 @@ function Test-StopSyncsWithApiExcludingSelf {
 }
 
 function Test-ApiFailureFallsBackToHookSet {
-    $s0 = Update-AgyStateFromHook -State (New-EmptyAgyState) -EventName 'PreInvocation' -ConversationId 'c1' -TrackedPid 100 -NowUtc $script:Now
-    $s1 = Update-AgyStateFromHook -State $s0 -EventName 'PreInvocation' -ConversationId 'c2' -TrackedPid 100 -NowUtc $script:Now
-    $s2 = Update-AgyStateFromHook -State $s1 -EventName 'Stop' -ConversationId 'c1' -FullyIdle $true -TrackedPid 100 -NowUtc $script:Now -RunningFromApi $null
+    $s0 = Invoke-TestHook (New-EmptyAgyState) 'PreInvocation' 'c1'
+    $s1 = Invoke-TestHook $s0 'PreInvocation' 'c2'
+    $s2 = Invoke-TestHook $s1 'Stop' 'c1' $true $null
     $ids = @(Get-ActiveAgyConversations -State $s2 -NowUtc $script:Now -ProcessExistsCheck $script:Alive)
     Assert-Equals 1 $ids.Count 'Test-ApiFailureFallsBackToHookSet:Count' $script:TestFile
     Assert-Equals 'c2' $ids[0] 'Test-ApiFailureFallsBackToHookSet:Id' $script:TestFile
@@ -50,11 +54,11 @@ function Test-ApiFailureFallsBackToHookSet {
 }
 
 function Test-DeadPidAndStalePruning {
-    $s0 = Update-AgyStateFromHook -State (New-EmptyAgyState) -EventName 'PreInvocation' -ConversationId 'c1' -TrackedPid 99999 -NowUtc $script:Now
+    $s0 = Invoke-TestHook (New-EmptyAgyState) 'PreInvocation' 'c1' $true $null $script:Now 99999
     $deadIds = @(Get-ActiveAgyConversations -State $s0 -NowUtc $script:Now -ProcessExistsCheck { param($p) $false })
     Assert-Equals 0 $deadIds.Count 'Test-DeadPidIsPruned:Count' $script:TestFile
 
-    $sOld = Update-AgyStateFromHook -State (New-EmptyAgyState) -EventName 'PreInvocation' -ConversationId 'c1' -TrackedPid 100 -NowUtc ($script:Now.AddMinutes(-200))
+    $sOld = Invoke-TestHook (New-EmptyAgyState) 'PreInvocation' 'c1' $true $null ($script:Now.AddMinutes(-200))
     $staleIds = @(Get-ActiveAgyConversations -State $sOld -StaleMinutes 180 -NowUtc $script:Now -ProcessExistsCheck $script:Alive)
     Assert-Equals 0 $staleIds.Count 'Test-StaleEntryIsPruned:Count' $script:TestFile
 }
@@ -63,8 +67,8 @@ function Test-LastActivityMinutesTracking {
     $emptyMin = Get-MinutesSinceAgyActivity -State (New-EmptyAgyState) -NowUtc $script:Now
     Assert-Equals $true ($null -eq $emptyMin) 'Test-ActivityTracking:EmptyIsNull' $script:TestFile
 
-    $s1 = Update-AgyStateFromHook -State (New-EmptyAgyState) -EventName 'PreInvocation' -ConversationId 'c1' -TrackedPid 100 -NowUtc ($script:Now.AddMinutes(-12))
-    $s2 = Update-AgyStateFromHook -State $s1 -EventName 'Stop' -ConversationId 'c1' -FullyIdle $true -TrackedPid 100 -NowUtc ($script:Now.AddMinutes(-10)) -RunningFromApi $null
+    $s1 = Invoke-TestHook (New-EmptyAgyState) 'PreInvocation' 'c1' $true $null ($script:Now.AddMinutes(-12))
+    $s2 = Invoke-TestHook $s1 'Stop' 'c1' $true $null ($script:Now.AddMinutes(-10))
     $elapsed = Get-MinutesSinceAgyActivity -State $s2 -NowUtc $script:Now
     Assert-Equals 10.0 ([math]::Round($elapsed, 1)) 'Test-ActivityTracking:ElapsedAfterStop' $script:TestFile
 }
