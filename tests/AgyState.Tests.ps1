@@ -59,10 +59,21 @@ function Test-DeadPidAndStalePruning {
     Assert-Equals 0 $staleIds.Count 'Test-StaleEntryIsPruned:Count' $script:TestFile
 }
 
+function Test-LastActivityMinutesTracking {
+    $emptyMin = Get-MinutesSinceAgyActivity -State (New-EmptyAgyState) -NowUtc $script:Now
+    Assert-Equals $true ($null -eq $emptyMin) 'Test-ActivityTracking:EmptyIsNull' $script:TestFile
+
+    $s1 = Update-AgyStateFromHook -State (New-EmptyAgyState) -EventName 'PreInvocation' -ConversationId 'c1' -TrackedPid 100 -NowUtc ($script:Now.AddMinutes(-12))
+    $s2 = Update-AgyStateFromHook -State $s1 -EventName 'Stop' -ConversationId 'c1' -FullyIdle $true -TrackedPid 100 -NowUtc ($script:Now.AddMinutes(-10)) -RunningFromApi $null
+    $elapsed = Get-MinutesSinceAgyActivity -State $s2 -NowUtc $script:Now
+    Assert-Equals 10.0 ([math]::Round($elapsed, 1)) 'Test-ActivityTracking:ElapsedAfterStop' $script:TestFile
+}
+
 Test-PreInvocationAddsConversation
 Test-StopKeepsBackgroundActive
 Test-StopClearsWhenFullyIdle
 Test-StopSyncsWithApiExcludingSelf
 Test-ApiFailureFallsBackToHookSet
 Test-DeadPidAndStalePruning
-Write-Output 'AgyState.Tests.ps1: all 6 tests passed.'
+Test-LastActivityMinutesTracking
+Write-Output 'AgyState.Tests.ps1: all 7 tests passed.'

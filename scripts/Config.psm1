@@ -21,6 +21,7 @@ function Get-AgySleepDefaults {
         dryRun                  = $true
         idleMinutes             = 15.0
         wakeGraceMinutes        = 15.0
+        antigravityIdleMinutes  = 15.0
         checkIntervalMinutes    = 2
         sampleCount             = 3
         sampleIntervalSeconds   = 2

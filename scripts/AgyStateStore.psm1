@@ -5,6 +5,7 @@ function New-EmptyAgyState {
         activeConversations = @{}
         lastSyncUtc         = $null
         lastSyncOk          = $false
+        lastActivityUtc     = $null
     }
 }
 
@@ -31,10 +32,12 @@ function Read-AgyState {
         $raw = Get-Content -LiteralPath $path -Raw -Encoding UTF8
         if (-not $raw.Trim()) { return New-EmptyAgyState }
         $parsed = $raw | ConvertFrom-Json
+        $lastAct = if ($parsed.PSObject.Properties.Name -contains 'lastActivityUtc') { $parsed.lastActivityUtc } else { $null }
         return [PSCustomObject]@{
             activeConversations = (Convert-ToHashtable -InputObject $parsed.activeConversations)
             lastSyncUtc         = $parsed.lastSyncUtc
             lastSyncOk          = [bool]$parsed.lastSyncOk
+            lastActivityUtc     = $lastAct
         }
     } catch {
         return New-EmptyAgyState
@@ -56,4 +59,24 @@ function Write-AgyState {
     Move-Item -LiteralPath $tmp -Destination $path -Force
 }
 
-Export-ModuleMember -Function New-EmptyAgyState, Convert-ToHashtable, Read-AgyState, Write-AgyState
+function Get-MinutesSinceAgyActivity {
+    <#
+    .SYNOPSIS
+    Returns elapsed minutes since lastActivityUtc, or $null if not recorded.
+    #>
+    param(
+        [Parameter(Mandatory)][PSCustomObject]$State,
+        [datetime]$NowUtc = (Get-Date).ToUniversalTime()
+    )
+    if (-not ($State.PSObject.Properties.Name -contains 'lastActivityUtc') -or -not $State.lastActivityUtc) {
+        return $null
+    }
+    try {
+        $ts = [datetime]::Parse([string]$State.lastActivityUtc, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()
+        return [math]::Max(0.0, ($NowUtc - $ts).TotalMinutes)
+    } catch {
+        return $null
+    }
+}
+
+Export-ModuleMember -Function New-EmptyAgyState, Convert-ToHashtable, Read-AgyState, Write-AgyState, Get-MinutesSinceAgyActivity

@@ -69,6 +69,7 @@ function Update-AgyStateFromHook {
         activeConversations = $active
         lastSyncUtc         = $syncUtc
         lastSyncOk          = $syncOk
+        lastActivityUtc     = $nowIso
     }
 }
 
@@ -113,4 +114,4 @@ function Get-ActiveAgyConversations {
     return @($result)
 }
 
-Export-ModuleMember -Function New-EmptyAgyState, Convert-ToHashtable, Read-AgyState, Write-AgyState, Update-AgyStateFromHook, Get-ActiveAgyConversations
+Export-ModuleMember -Function New-EmptyAgyState, Convert-ToHashtable, Read-AgyState, Write-AgyState, Get-MinutesSinceAgyActivity, Update-AgyStateFromHook, Get-ActiveAgyConversations

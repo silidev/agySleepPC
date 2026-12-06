@@ -11,7 +11,8 @@ function Test-ShouldSleep {
         [Nullable[double]]$MinutesSinceWake = $null,
         [string[]]$ActiveAgyIds = @(),
         [PSCustomObject]$Metrics = $null,
-        [PSCustomObject]$PauseStatus = $null
+        [PSCustomObject]$PauseStatus = $null,
+        [Nullable[double]]$MinutesSinceAgyActivity = $null
     )
     $agyList = @($ActiveAgyIds | Where-Object { $_ })
 
@@ -40,6 +41,14 @@ function Test-ShouldSleep {
             ShouldSleep = $false
             Reason      = 'antigravity-active'
             Details     = "activeConversations=$($agyList.Count)"
+        }
+    }
+    $agyIdleLimit = if ($Config.PSObject.Properties.Name -contains 'antigravityIdleMinutes') { [double]$Config.antigravityIdleMinutes } else { 0.0 }
+    if ($null -ne $MinutesSinceAgyActivity -and $MinutesSinceAgyActivity -lt $agyIdleLimit) {
+        return [PSCustomObject]@{
+            ShouldSleep = $false
+            Reason      = 'antigravity-cooldown'
+            Details     = "agyIdle=$([math]::Round($MinutesSinceAgyActivity, 1))m < ${agyIdleLimit}m"
         }
     }
     if ($null -eq $Metrics) {

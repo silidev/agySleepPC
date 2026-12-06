@@ -3,6 +3,7 @@
   "dryRun": true,
   "idleMinutes": 15,
   "wakeGraceMinutes": 15,
+  "antigravityIdleMinutes": 15,
   "checkIntervalMinutes": 2,
   "sampleCount": 3,
   "sampleIntervalSeconds": 2,

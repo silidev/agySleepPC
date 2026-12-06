@@ -36,6 +36,7 @@ Windows auto-standby watcher and LAN remote-sleep listener. Automatically puts t
 | `dryRun` | `true` | Log decisions without sleeping; set `false` for real S3 standby |
 | `idleMinutes` | `15` | Required minutes without mouse/keyboard input |
 | `wakeGraceMinutes` | `15` | Cooldown after waking from standby |
+| `antigravityIdleMinutes` | `15` | Cooldown after Antigravity finishes a turn (protects Remote sessions) |
 | `checkIntervalMinutes` | `2` | Scheduled Task interval |
 | `maxCpuPercent` / `maxGpuPercent` | `15` / `25` | Max average CPU / GPU % |
 | `maxDiskMBPerSec` / `maxNetworkKBPerSec` | `5` / `500` | Max average disk MB/s / network KB/s |

@@ -34,30 +34,37 @@ try {
     $lastWakeUtc = Get-LastWakeTimeUtc -StateDir $stateDir
     $minSinceWake = if ($null -ne $lastWakeUtc) { ([datetime]::UtcNow - $lastWakeUtc).TotalMinutes } else { $null }
 
-    $activeAgy = @(Invoke-WithStateLock -ScriptBlock {
+    $agySnapshot = Invoke-WithStateLock -ScriptBlock {
         $st = Read-AgyState -StateDir $stateDir
-        Get-ActiveAgyConversations -State $st -StaleMinutes $config.antigravityStaleMinutes
-    } | Where-Object { $_ })
+        return [PSCustomObject]@{
+            Active   = @(Get-ActiveAgyConversations -State $st -StaleMinutes $config.antigravityStaleMinutes | Where-Object { $_ })
+            MinSince = Get-MinutesSinceAgyActivity -State $st
+        }
+    }
+    $activeAgy = @($agySnapshot.Active | Where-Object { $_ })
+    $minSinceAgy = $agySnapshot.MinSince
 
     $preBlocked = (-not [bool]$config.enabled) -or
         [bool]$pauseStatus.IsPaused -or
         ($null -ne $minSinceWake -and $minSinceWake -lt [double]$config.wakeGraceMinutes) -or
         ($idleMin -lt [double]$config.idleMinutes) -or
-        ($activeAgy.Count -gt 0)
+        ($activeAgy.Count -gt 0) -or
+        ($null -ne $minSinceAgy -and $minSinceAgy -lt [double]$config.antigravityIdleMinutes)
 
     if ($preBlocked -and -not $ForceSample) {
-        $decision = Test-ShouldSleep -Config $config -IdleMinutes $idleMin -MinutesSinceWake $minSinceWake -ActiveAgyIds $activeAgy -PauseStatus $pauseStatus
+        $decision = Test-ShouldSleep -Config $config -IdleMinutes $idleMin -MinutesSinceWake $minSinceWake -ActiveAgyIds $activeAgy -PauseStatus $pauseStatus -MinutesSinceAgyActivity $minSinceAgy
         Write-AgySleepLog -Message "[CHECK] sleep=False reason=$($decision.Reason) ($($decision.Details))" -StateDir $stateDir -MaxLines $config.logMaxLines
         exit 0
     }
 
     $metrics = Get-SystemMetricsSnapshot -Config $config
-    $decision = Test-ShouldSleep -Config $config -IdleMinutes $idleMin -MinutesSinceWake $minSinceWake -ActiveAgyIds $activeAgy -Metrics $metrics -PauseStatus $pauseStatus
+    $decision = Test-ShouldSleep -Config $config -IdleMinutes $idleMin -MinutesSinceWake $minSinceWake -ActiveAgyIds $activeAgy -Metrics $metrics -PauseStatus $pauseStatus -MinutesSinceAgyActivity $minSinceAgy
 
     $wakeText = if ($null -ne $minSinceWake) { "$([math]::Round($minSinceWake, 1))m" } else { 'n/a' }
+    $agyIdleText = if ($null -ne $minSinceAgy) { "$([math]::Round($minSinceAgy, 1))m" } else { 'n/a' }
     $blockingProcs = @($metrics.BlockingProcesses | Where-Object { $_ })
     $procsText = if ($blockingProcs.Count -gt 0) { $blockingProcs -join ',' } else { 'none' }
-    $summary = "[CHECK] sleep=$($decision.ShouldSleep) reason=$($decision.Reason) idle=$([math]::Round($idleMin, 1))m wake=$wakeText agy=$($activeAgy.Count) cpu=$($metrics.CpuPercent)% disk=$($metrics.DiskMBPerSec)MB/s net=$($metrics.NetworkKBPerSec)KB/s gpu=$($metrics.GpuPercent)% audio=$($metrics.AudioPeak) procs=$procsText"
+    $summary = "[CHECK] sleep=$($decision.ShouldSleep) reason=$($decision.Reason) idle=$([math]::Round($idleMin, 1))m wake=$wakeText agy=$($activeAgy.Count) agyIdle=$agyIdleText cpu=$($metrics.CpuPercent)% disk=$($metrics.DiskMBPerSec)MB/s net=$($metrics.NetworkKBPerSec)KB/s gpu=$($metrics.GpuPercent)% audio=$($metrics.AudioPeak) procs=$procsText"
     Write-AgySleepLog -Message $summary -StateDir $stateDir -MaxLines $config.logMaxLines
 
     if ($decision.ShouldSleep) {
