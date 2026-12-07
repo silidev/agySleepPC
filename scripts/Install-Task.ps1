@@ -11,11 +11,30 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $config = Get-AgySleepConfig -RepoRoot $repoRoot
 $intervalMinutes = [math]::Max(1, [int]$config.checkIntervalMinutes)
 
-$vbsPath = Join-Path $PSScriptRoot 'Run-Hidden.vbs'
+# Place the wscript wrapper on local C: storage so boot/pre-decryption ticks exit silently while L: is locked.
+$stateDir = Get-AgySleepStateDir
+$localVbsPath = Join-Path $stateDir 'Run-Hidden.vbs'
+$targetScript = (Join-Path $PSScriptRoot 'Invoke-SleepCheck.ps1').Replace('"', '""')
+$vbsContent = @"
+Option Explicit
+
+Dim fso, targetScript, shell, cmd
+targetScript = "$targetScript"
+Set fso = CreateObject("Scripting.FileSystemObject")
+If Not fso.FileExists(targetScript) Then
+    WScript.Quit 0
+End If
+
+Set shell = CreateObject("WScript.Shell")
+cmd = "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File """ & targetScript & """"
+shell.Run cmd, 0, False
+"@
+[System.IO.File]::WriteAllText($localVbsPath, $vbsContent, [System.Text.Encoding]::Default)
+
 $wscriptPath = Join-Path $env:WINDIR 'System32\wscript.exe'
 $userId = "$env:USERDOMAIN\$env:USERNAME"
 
-$action = New-ScheduledTaskAction -Execute $wscriptPath -Argument "`"$vbsPath`""
+$action = New-ScheduledTaskAction -Execute $wscriptPath -Argument "`"$localVbsPath`""
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes $intervalMinutes)
 $principal = New-ScheduledTaskPrincipal -UserId $userId -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet `

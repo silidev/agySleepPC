@@ -5,6 +5,11 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$localVbsPath = Join-Path (Join-Path $env:LOCALAPPDATA 'agySleepPC') 'Run-Hidden.vbs'
+if (Test-Path -LiteralPath $localVbsPath) {
+    Remove-Item -LiteralPath $localVbsPath -Force
+}
+
 $existing = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
 if ($null -eq $existing) {
     Write-Output "Scheduled task '$TaskName' is not installed."
