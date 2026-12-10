@@ -65,3 +65,7 @@ Windows' built-in sleep timer only looks at mouse and keyboard idle time, so it 
 ## Tested Environment
 
 Tested on Windows 10 Pro (build 19045) with Windows PowerShell 5.1.
+
+## More Antigravity Tools
+
+This project is part of [agyTools](https://github.com/silidev/agyTools) — a collection of tools and plugins for Google Antigravity. Check out the full list there for more utilities.
