@@ -6,6 +6,7 @@ Add-Type -AssemblyName System.Drawing
 
 Import-Module (Join-Path $PSScriptRoot 'Config.psm1')
 Import-Module (Join-Path $PSScriptRoot 'PauseState.psm1')
+Import-Module (Join-Path $PSScriptRoot 'PowerButton.psm1')
 Import-Module (Join-Path $PSScriptRoot 'TrayAssets.psm1')
 
 $mutex = New-Object System.Threading.Mutex($false, 'Local\agySleepPC_TrayMutex')
@@ -35,10 +36,16 @@ function Invoke-PauseDuration {
     $cfg = Get-AgySleepConfig -RepoRoot $repoRoot
     if ($Mode -eq 'resume') {
         Clear-PauseState -StateDir $stateDir
-        Write-AgySleepLog -Message '[PAUSE] Resumed via tray.' -StateDir $stateDir -MaxLines $cfg.logMaxLines
+        try { Set-PowerButtonSleepAction -Enabled $true | Out-Null } catch {
+            Write-AgySleepLog -Message "[POWERBUTTON] Failed to enable: $($_.Exception.Message)" -StateDir $stateDir -MaxLines $cfg.logMaxLines
+        }
+        Write-AgySleepLog -Message '[PAUSE] Resumed via tray; power button sleep enabled.' -StateDir $stateDir -MaxLines $cfg.logMaxLines
     } elseif ($Mode -eq 'indefinite') {
         Set-PauseIndefinite -StateDir $stateDir -Reason 'tray' | Out-Null
-        Write-AgySleepLog -Message '[PAUSE] Paused indefinitely via tray.' -StateDir $stateDir -MaxLines $cfg.logMaxLines
+        try { Set-PowerButtonSleepAction -Enabled $false | Out-Null } catch {
+            Write-AgySleepLog -Message "[POWERBUTTON] Failed to disable: $($_.Exception.Message)" -StateDir $stateDir -MaxLines $cfg.logMaxLines
+        }
+        Write-AgySleepLog -Message '[PAUSE] Paused indefinitely via tray; power button sleep disabled.' -StateDir $stateDir -MaxLines $cfg.logMaxLines
     } else {
         $until = if ($Mode -eq 'tomorrow') {
             (Get-Date).Date.AddDays(1).AddHours(8).ToUniversalTime()
@@ -46,7 +53,10 @@ function Invoke-PauseDuration {
             (Get-Date).ToUniversalTime().AddHours([int]$Mode)
         }
         Set-PauseUntil -StateDir $stateDir -UntilUtc $until -Reason "tray:$Mode" | Out-Null
-        Write-AgySleepLog -Message "[PAUSE] Paused until $($until.ToLocalTime().ToString('HH:mm')) via tray." -StateDir $stateDir -MaxLines $cfg.logMaxLines
+        try { Set-PowerButtonSleepAction -Enabled $false | Out-Null } catch {
+            Write-AgySleepLog -Message "[POWERBUTTON] Failed to disable: $($_.Exception.Message)" -StateDir $stateDir -MaxLines $cfg.logMaxLines
+        }
+        Write-AgySleepLog -Message "[PAUSE] Paused until $($until.ToLocalTime().ToString('HH:mm')) via tray; power button sleep disabled." -StateDir $stateDir -MaxLines $cfg.logMaxLines
     }
     Update-TrayUi
 }
@@ -60,11 +70,11 @@ function Add-MenuAction {
 
 [void]$menu.Items.Add($statusItem)
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-Add-MenuAction 'Pause 1 hour' { Invoke-PauseDuration '1' }
-Add-MenuAction 'Pause 2 hours' { Invoke-PauseDuration '2' }
-Add-MenuAction 'Pause 4 hours' { Invoke-PauseDuration '4' }
-Add-MenuAction 'Pause until tomorrow (08:00)' { Invoke-PauseDuration 'tomorrow' }
-Add-MenuAction 'Disable indefinitely' { Invoke-PauseDuration 'indefinite' }
+Add-MenuAction 'Pause 1 hour *' { Invoke-PauseDuration '1' }
+Add-MenuAction 'Pause 2 hours *' { Invoke-PauseDuration '2' }
+Add-MenuAction 'Pause 4 hours *' { Invoke-PauseDuration '4' }
+Add-MenuAction 'Pause until tomorrow (08:00) *' { Invoke-PauseDuration 'tomorrow' }
+Add-MenuAction 'Disable indefinitely *' { Invoke-PauseDuration 'indefinite' }
 Add-MenuAction 'Resume auto-sleep' { Invoke-PauseDuration 'resume' }
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 Add-MenuAction 'Open log file' {
@@ -77,6 +87,10 @@ Add-MenuAction 'Open config.json' {
 }
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 Add-MenuAction 'Exit tray icon' { $timer.Stop(); $notify.Visible = $false; [System.Windows.Forms.Application]::Exit() }
+[void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+$legendItem = New-Object System.Windows.Forms.ToolStripMenuItem '* = Power button disabled'
+$legendItem.Enabled = $false
+[void]$menu.Items.Add($legendItem)
 
 $notify.ContextMenuStrip = $menu
 $notify.Add_MouseClick({

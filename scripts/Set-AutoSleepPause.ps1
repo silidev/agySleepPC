@@ -9,6 +9,7 @@ $ErrorActionPreference = 'Stop'
 
 Import-Module (Join-Path $PSScriptRoot 'Config.psm1')
 Import-Module (Join-Path $PSScriptRoot 'PauseState.psm1')
+Import-Module (Join-Path $PSScriptRoot 'PowerButton.psm1')
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $config = Get-AgySleepConfig -RepoRoot $repoRoot
@@ -29,19 +30,25 @@ if ($Action -eq 'pause') {
     $until = Resolve-PauseTargetUtc -Spec $Duration
     if ($null -eq $until) {
         Set-PauseIndefinite -StateDir $stateDir -Reason 'cli' | Out-Null
-        Write-AgySleepLog -Message '[PAUSE] Auto-sleep paused indefinitely via CLI.' -StateDir $stateDir -MaxLines $config.logMaxLines
+        Set-PowerButtonSleepAction -Enabled $false | Out-Null
+        Write-AgySleepLog -Message '[PAUSE] Auto-sleep paused indefinitely via CLI; power button sleep disabled.' -StateDir $stateDir -MaxLines $config.logMaxLines
     } else {
         Set-PauseUntil -StateDir $stateDir -UntilUtc $until -Reason "cli:$Duration" | Out-Null
-        Write-AgySleepLog -Message "[PAUSE] Auto-sleep paused until $($until.ToLocalTime().ToString('yyyy-MM-dd HH:mm')) via CLI." -StateDir $stateDir -MaxLines $config.logMaxLines
+        Set-PowerButtonSleepAction -Enabled $false | Out-Null
+        Write-AgySleepLog -Message "[PAUSE] Auto-sleep paused until $($until.ToLocalTime().ToString('yyyy-MM-dd HH:mm')) via CLI; power button sleep disabled." -StateDir $stateDir -MaxLines $config.logMaxLines
     }
 } elseif ($Action -eq 'resume') {
     Clear-PauseState -StateDir $stateDir
-    Write-AgySleepLog -Message '[PAUSE] Auto-sleep resumed via CLI.' -StateDir $stateDir -MaxLines $config.logMaxLines
+    Set-PowerButtonSleepAction -Enabled $true | Out-Null
+    Write-AgySleepLog -Message '[PAUSE] Auto-sleep resumed via CLI; power button sleep enabled.' -StateDir $stateDir -MaxLines $config.logMaxLines
 }
 
 $raw = Read-PauseState -StateDir $stateDir
 $status = Get-PauseStatus -State $raw
 if ($status.Expired) {
     Clear-PauseState -StateDir $stateDir
+    if ([bool]$config.enabled) {
+        Set-PowerButtonSleepAction -Enabled $true | Out-Null
+    }
 }
 Write-Output "$($status.Label) (config.enabled=$($config.enabled), config.dryRun=$($config.dryRun))"

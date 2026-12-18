@@ -11,6 +11,7 @@ Import-Module (Join-Path $PSScriptRoot 'NativeSensors.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SystemMetrics.psm1')
 Import-Module (Join-Path $PSScriptRoot 'AgyState.psm1')
 Import-Module (Join-Path $PSScriptRoot 'PauseState.psm1')
+Import-Module (Join-Path $PSScriptRoot 'PowerButton.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SleepDecision.psm1')
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -22,6 +23,14 @@ try {
     $pauseStatus = Get-PauseStatus -State $pauseRaw
     if ($pauseStatus.Expired) {
         Clear-PauseState -StateDir $stateDir
+        if ([bool]$config.enabled) {
+            try {
+                Set-PowerButtonSleepAction -Enabled $true | Out-Null
+                Write-AgySleepLog -Message '[POWERBUTTON] Pause expired; power button sleep re-enabled.' -StateDir $stateDir -MaxLines $config.logMaxLines
+            } catch {
+                Write-AgySleepLog -Message "[POWERBUTTON] Failed to re-enable on pause expiry: $($_.Exception.Message)" -StateDir $stateDir -MaxLines $config.logMaxLines
+            }
+        }
     }
 
     if ((-not [bool]$config.enabled -or [bool]$pauseStatus.IsPaused) -and -not $ForceSample) {

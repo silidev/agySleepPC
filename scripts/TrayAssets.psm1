@@ -52,7 +52,12 @@ function Get-TrayStateView {
     )
     $cfg = Get-AgySleepConfig -RepoRoot $RepoRoot
     $ps = Get-PauseStatus -State (Read-PauseState -StateDir $StateDir)
-    if ($ps.Expired) { Clear-PauseState -StateDir $StateDir }
+    if ($ps.Expired) {
+        Clear-PauseState -StateDir $StateDir
+        if ([bool]$cfg.enabled -and (Get-Command 'Set-PowerButtonSleepAction' -ErrorAction SilentlyContinue)) {
+            try { Set-PowerButtonSleepAction -Enabled $true | Out-Null } catch {}
+        }
+    }
     if (-not [bool]$cfg.enabled) {
         return @{ Icon = $Icons.disabled; Label = 'Disabled (config.json)' }
     }
