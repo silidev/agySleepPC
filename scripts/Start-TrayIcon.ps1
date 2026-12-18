@@ -8,6 +8,7 @@ Import-Module (Join-Path $PSScriptRoot 'Config.psm1')
 Import-Module (Join-Path $PSScriptRoot 'PauseState.psm1')
 Import-Module (Join-Path $PSScriptRoot 'PowerButton.psm1')
 Import-Module (Join-Path $PSScriptRoot 'TrayAssets.psm1')
+Import-Module (Join-Path $PSScriptRoot 'TrayTimeoutUi.psm1')
 
 $mutex = New-Object System.Threading.Mutex($false, 'Local\agySleepPC_TrayMutex')
 $acquired = $false
@@ -23,12 +24,39 @@ $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $statusItem = New-Object System.Windows.Forms.ToolStripMenuItem 'Status: ...'
 $statusItem.Enabled = $false
 
+$timeoutMenu = New-Object System.Windows.Forms.ToolStripMenuItem 'Sleep timeout'
+$presetItems = @{}
+
+function Update-TimeoutMenu {
+    $cfg = Get-AgySleepConfig -RepoRoot $repoRoot
+    $state = Get-SleepTimeoutMenuState -Config $cfg
+    $timeoutMenu.Text = $state.Label
+    foreach ($p in $state.Presets) {
+        if ($presetItems.ContainsKey($p.Minutes)) {
+            $presetItems[$p.Minutes].Checked = $p.Checked
+        }
+    }
+}
+
+function Invoke-SetTimeout {
+    param([double]$Minutes)
+    try {
+        $cfg = Get-AgySleepConfig -RepoRoot $repoRoot
+        $saved = Set-AgySleepTimeouts -Minutes $Minutes -RepoRoot $repoRoot
+        Write-AgySleepLog -Message "[CONFIG] Set idleMinutes, antigravityIdleMinutes, wakeGraceMinutes to ${saved}m via tray." -StateDir $stateDir -MaxLines $cfg.logMaxLines
+    } catch {
+        Write-AgySleepLog -Message "[CONFIG] Failed to set timeout: $($_.Exception.Message)" -StateDir $stateDir
+    }
+    Update-TrayUi
+}
+
 function Update-TrayUi {
     $view = Get-TrayStateView -RepoRoot $repoRoot -StateDir $stateDir -Icons $icons
     $notify.Icon = $view.Icon
     $statusItem.Text = "Status: $($view.Label)"
     $tip = "agySleepPC: $($view.Label)"
     $notify.Text = if ($tip.Length -gt 63) { $tip.Substring(0, 63) } else { $tip }
+    Update-TimeoutMenu
 }
 
 function Invoke-PauseDuration {
@@ -69,6 +97,30 @@ function Add-MenuAction {
 }
 
 [void]$menu.Items.Add($statusItem)
+[void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+foreach ($m in (Get-SleepTimeoutPresets)) {
+    $pItem = New-Object System.Windows.Forms.ToolStripMenuItem "$m min"
+    $pItem.Tag = [double]$m
+    $pItem.Add_Click({
+        param($sender, $e)
+        Invoke-SetTimeout ([double]$sender.Tag)
+    })
+    $presetItems[[int]$m] = $pItem
+    [void]$timeoutMenu.DropDownItems.Add($pItem)
+}
+[void]$timeoutMenu.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+$customItem = New-Object System.Windows.Forms.ToolStripMenuItem 'Custom...'
+$customItem.Add_Click({
+    $cfg = Get-AgySleepConfig -RepoRoot $repoRoot
+    $chosen = Show-CustomSleepTimeoutDialog -CurrentMinutes ([double]$cfg.idleMinutes)
+    if ($null -ne $chosen) { Invoke-SetTimeout ([double]$chosen) }
+})
+[void]$timeoutMenu.DropDownItems.Add($customItem)
+$infoItem = New-Object System.Windows.Forms.ToolStripMenuItem ("{0} Explanation..." -f [char]0x24D8)
+$infoItem.Add_Click({ Show-SleepTimeoutInfoDialog })
+[void]$timeoutMenu.DropDownItems.Add($infoItem)
+[void]$menu.Items.Add($timeoutMenu)
+$menu.Add_Opening({ Update-TimeoutMenu })
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 Add-MenuAction 'Pause 1 hour *' { Invoke-PauseDuration '1' }
 Add-MenuAction 'Pause 2 hours *' { Invoke-PauseDuration '2' }

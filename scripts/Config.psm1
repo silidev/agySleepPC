@@ -122,4 +122,39 @@ function Invoke-WithStateLock {
     }
 }
 
-Export-ModuleMember -Function Get-AgySleepStateDir, Get-AgySleepConfig, Write-AgySleepLog, Invoke-WithStateLock
+function Set-AgySleepTimeouts {
+    <#
+    .SYNOPSIS
+    Updates idleMinutes, antigravityIdleMinutes, and wakeGraceMinutes together while preserving all other config.json keys.
+    #>
+    param(
+        [Parameter(Mandatory)][double]$Minutes,
+        [string]$RepoRoot = (Split-Path -Parent $PSScriptRoot)
+    )
+    if ($Minutes -lt 1 -or $Minutes -gt 1440 -or [double]::IsNaN($Minutes) -or [double]::IsInfinity($Minutes)) {
+        throw "Timeout minutes must be between 1 and 1440 (got $Minutes)."
+    }
+    $val = if ($Minutes -eq [math]::Floor($Minutes)) { [int]$Minutes } else { $Minutes }
+    return Invoke-WithStateLock -ScriptBlock {
+        $configPath = Join-Path $RepoRoot 'config.json'
+        $readPath = if (Test-Path -LiteralPath $configPath) { $configPath } else { Join-Path $RepoRoot 'config.example.json' }
+        $data = [ordered]@{}
+        if (Test-Path -LiteralPath $readPath) {
+            $raw = Get-Content -LiteralPath $readPath -Raw -Encoding UTF8
+            if ($raw.Trim()) {
+                $obj = $raw | ConvertFrom-Json
+                foreach ($prop in $obj.PSObject.Properties) { $data[$prop.Name] = $prop.Value }
+            }
+        }
+        $data['idleMinutes'] = $val
+        $data['antigravityIdleMinutes'] = $val
+        $data['wakeGraceMinutes'] = $val
+        $json = $data | ConvertTo-Json -Depth 10
+        $tmpPath = "$configPath.tmp.$([guid]::NewGuid().ToString('N'))"
+        [System.IO.File]::WriteAllText($tmpPath, $json, [System.Text.UTF8Encoding]::new($false))
+        Move-Item -LiteralPath $tmpPath -Destination $configPath -Force
+        return $val
+    }
+}
+
+Export-ModuleMember -Function Get-AgySleepStateDir, Get-AgySleepConfig, Set-AgySleepTimeouts, Write-AgySleepLog, Invoke-WithStateLock

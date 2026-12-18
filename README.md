@@ -5,6 +5,7 @@ Windows auto-standby watcher and LAN remote-sleep listener. Automatically puts t
 ## In Testing
 
 - Automatically disable the Windows power button sleep action when auto-sleep is paused/disabled (and re-enable it when auto-sleep resumes), with `*` indicators in the tray menu.
+- Tray **Sleep timeout** submenu (`5`/`10`/`15`/`20`/`30`/`45`/`60 min`, `Custom...`, and `ⓘ Explanation...`) that sets `idleMinutes`, `antigravityIdleMinutes`, and `wakeGraceMinutes` together.
 
 ## Motivation
 

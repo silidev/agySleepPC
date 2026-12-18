@@ -4,7 +4,7 @@ Architecture, module map, and non-obvious platform constraints for agents mainta
 
 ## Module & Script Map
 
-- `scripts/Config.psm1`: Loads `config.json` (fallback `config.example.json`), writes trimmed logs to `%LOCALAPPDATA%\agySleepPC\agySleepPC.log`, and provides `Invoke-WithStateLock` (`Local\agySleepPC_StateMutex`).
+- `scripts/Config.psm1`: Loads `config.json` (fallback `config.example.json`), provides `Set-AgySleepTimeouts` (atomic UTF-8 no-BOM write updating `idleMinutes`, `antigravityIdleMinutes`, and `wakeGraceMinutes` together while preserving all other keys), writes trimmed logs to `%LOCALAPPDATA%\agySleepPC\agySleepPC.log`, and provides `Invoke-WithStateLock` (`Local\agySleepPC_StateMutex`).
 - `scripts/NativeSensors.psm1`: P/Invoke + COM (`user32.dll!GetLastInputInfo`, `IAudioMeterInformation::GetPeakValue`, `powrprof.dll!SetSuspendState`).
 - `scripts/SystemMetrics.psm1`: Wake-grace lookup (`Power-Troubleshooter` Event ID 1 + `sleep-state.json`) and locale-independent `Win32_PerfFormattedData_*` CIM sampling.
 - `scripts/AgyStateStore.psm1` & `scripts/AgyState.psm1`: Atomic `agy-state.json` persistence, pure `Update-AgyStateFromHook`, and `Get-ActiveAgyConversations` (dead-PID + stale pruning).
@@ -12,7 +12,7 @@ Architecture, module map, and non-obvious platform constraints for agents mainta
 - `scripts/Invoke-AgyHook.ps1`: Antigravity `PreInvocation`/`Stop` handler; always emits `{}` on stdout.
 - `scripts/Invoke-SleepCheck.ps1`: Scheduled watcher (fast-path skips 6s CIM sampling when pre-checks block).
 - `scripts/RemoteRouter.psm1` & `scripts/Start-RemoteServer.ps1`: Pure HTTP router + `TcpListener` server (`Local\agySleepPC_RemoteServerMutex`).
-- `scripts/PauseState.psm1`, `scripts/PowerButton.psm1`, `scripts/Set-AutoSleepPause.ps1` & `scripts/Start-TrayIcon.ps1`: Timed/indefinite `pause.json` state, power-button sleep toggling (`powerbutton.cmd` shim / `powercfg` fallback), CLI control, and WinForms `NotifyIcon` (`Local\agySleepPC_TrayMutex`).
+- `scripts/PauseState.psm1`, `scripts/PowerButton.psm1`, `scripts/Set-AutoSleepPause.ps1`, `scripts/TrayTimeoutUi.psm1` & `scripts/Start-TrayIcon.ps1`: Timed/indefinite `pause.json` state, power-button sleep toggling (`powerbutton.cmd` shim / `powercfg` fallback), CLI control, unified sleep-timeout submenu/custom dialog with `ⓘ` explanation, and WinForms `NotifyIcon` (`Local\agySleepPC_TrayMutex`).
 - `scripts/Export-HttpShortcuts.ps1`, `Install-*.ps1`, `Uninstall-*.ps1`, `Run-*.vbs`: Setup, hidden `wscript.exe` wrappers, and Android JSON exporter.
 - `rules/AGENTS.md`: Auto-loaded plugin rule directing agents to `agySleepPC` (`config.json` / `Set-AutoSleepPause.ps1`) for standby settings or pausing.
 
