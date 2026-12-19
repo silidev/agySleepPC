@@ -149,7 +149,6 @@ $notify.Add_MouseClick({
     param($s, $e)
     if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
         Update-TrayUi
-        $notify.ShowBalloonTip(2500, 'agySleepPC', $statusItem.Text, [System.Windows.Forms.ToolTipIcon]::Info)
     }
 })
 
