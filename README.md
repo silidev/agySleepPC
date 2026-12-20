@@ -2,6 +2,8 @@
 
 Windows auto-standby watcher and LAN remote-sleep listener. Automatically puts the PC into S3 standby when the user is idle, Antigravity is idle, and system load is low — and lets you trigger standby from Android (e.g. *HTTP Shortcuts*) with one tap.
 
+![agySleepPC Windows system tray context menu with sleep timeout and pause presets](docs/screenshot-tray.png)
+
 ## In Testing
 
 - Automatically disable the Windows power button sleep action when auto-sleep is paused/disabled (and re-enable it when auto-sleep resumes), with `*` indicators in the tray menu.
